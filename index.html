@@ -1,0 +1,332 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Sign-In Helper — quick sign-in and account switching for Chrome</title>
+  <meta name="description" content="A Chrome extension for people who sign in to the same web portals all day: one-click sign-in from saved accounts, account switching, environment folders and dashboard polish.">
+  <meta property="og:title" content="Sign-In Helper">
+  <meta property="og:description" content="One-click sign-in, account switching and dashboard polish for the portals you use every day.">
+  <meta property="og:image" content="assets/logo.png">
+  <link rel="icon" href="assets/favicon.png">
+  <style>
+    :root {
+      --bg: #f6f6f7; --surface: #fff; --surface-2: #fafafa; --ink: #18181b; --ink-2: #3f3f46; --muted: #71717a; --subtle: #a1a1aa;
+      --line: rgba(24,24,27,.08); --line-strong: rgba(24,24,27,.14); --hover: #f4f4f5;
+      --brand: #86046f; --brand-2: #ec0726; --brand-soft: rgba(134,4,114,.08);
+      --grad: linear-gradient(135deg, #ec0726 0%, #86046f 100%);
+      --shadow: 0 1px 2px rgba(24,24,27,.04), 0 4px 16px -6px rgba(24,24,27,.08);
+      --shadow-lg: 0 1px 2px rgba(24,24,27,.05), 0 30px 60px -20px rgba(24,24,27,.3);
+      --font: ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+      --mono: ui-monospace, SFMono-Regular, "Cascadia Code", Consolas, monospace;
+      color-scheme: light;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #0c0c0e; --surface: #151518; --surface-2: #1b1b1f; --ink: #f4f4f5; --ink-2: #d4d4d8; --muted: #a1a1aa; --subtle: #71717a;
+        --line: rgba(255,255,255,.08); --line-strong: rgba(255,255,255,.14); --hover: #202024;
+        --brand: #e879c9; --brand-soft: rgba(232,121,201,.12);
+        --shadow: 0 1px 2px rgba(0,0,0,.3), 0 4px 16px -6px rgba(0,0,0,.4);
+        --shadow-lg: 0 30px 60px -20px rgba(0,0,0,.8);
+        color-scheme: dark;
+      }
+    }
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    body { margin: 0; font: 16px/1.6 var(--font); color: var(--ink); background: var(--bg); -webkit-font-smoothing: antialiased; }
+    a { color: inherit; }
+    .wrap { max-width: 1080px; margin: 0 auto; padding: 0 24px; }
+    .bar { height: 3px; background: linear-gradient(90deg, var(--brand-2), #86046f 55%, #4c1d95); }
+
+    /* Nav */
+    nav { position: sticky; top: 0; z-index: 10; background: color-mix(in srgb, var(--bg) 82%, transparent);
+          -webkit-backdrop-filter: saturate(180%) blur(14px); backdrop-filter: saturate(180%) blur(14px); border-bottom: 1px solid var(--line); }
+    nav .wrap { display: flex; align-items: center; gap: 24px; height: 60px; }
+    .logo { display: flex; align-items: center; gap: 10px; font-weight: 700; text-decoration: none; letter-spacing: -.2px; }
+    .logo img { width: 30px; height: 30px; }
+    nav .links { display: flex; gap: 22px; margin-left: auto; font-size: 14px; }
+    nav .links a { text-decoration: none; color: var(--muted); }
+    nav .links a:hover { color: var(--ink); }
+
+    /* Buttons */
+    .btn { display: inline-flex; align-items: center; gap: 9px; height: 44px; padding: 0 18px; border-radius: 11px; font: 600 15px var(--font);
+           text-decoration: none; border: 1px solid var(--line-strong); background: var(--surface); color: var(--ink); cursor: pointer;
+           transition: transform .15s ease, filter .15s ease, background .15s ease, box-shadow .15s ease; white-space: nowrap; }
+    .btn:hover { background: var(--hover); transform: translateY(-1px); }
+    .btn:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
+    .btn.brand { background: var(--grad); color: #fff; border-color: transparent; box-shadow: 0 10px 24px -10px rgba(134,4,114,.8), inset 0 1px 0 rgba(255,255,255,.2); }
+    .btn.brand:hover { filter: brightness(1.07); }
+    .btn.sm { height: 36px; padding: 0 13px; font-size: 13.5px; border-radius: 9px; }
+    .btn .star { color: #e3b341; letter-spacing: 1px; font-size: 14px; }
+    .btn.sm .star { font-size: 13px; letter-spacing: 0; }
+
+    /* Hero */
+    .hero { padding: 72px 24px 40px; display: grid; grid-template-columns: 1.05fr 1fr; gap: 48px; align-items: center; }
+    .eyebrow { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 600; color: var(--brand);
+               background: var(--brand-soft); padding: 5px 12px; border-radius: 999px; }
+    h1 { font-size: clamp(36px, 5.2vw, 56px); line-height: 1.05; letter-spacing: -1.6px; margin: 18px 0 16px; }
+    h1 .g { background: var(--grad); -webkit-background-clip: text; background-clip: text; color: transparent; }
+    .lead { font-size: 18px; color: var(--muted); margin: 0 0 28px; max-width: 520px; }
+    .cta { display: flex; flex-wrap: wrap; gap: 12px; }
+    .note { margin-top: 14px; font-size: 13px; color: var(--subtle); }
+
+    /* Demo window */
+    .demo { position: relative; }
+    .win { background: var(--surface); border: 1px solid var(--line); border-radius: 16px; box-shadow: var(--shadow-lg); overflow: hidden; }
+    .win-top { display: flex; align-items: center; gap: 7px; padding: 11px 14px; border-bottom: 1px solid var(--line); background: var(--surface-2); }
+    .win-top i { width: 10px; height: 10px; border-radius: 50%; background: var(--line-strong); }
+    .url { margin-left: 10px; flex: 1; font: 12px var(--mono); color: var(--muted); background: var(--bg); border-radius: 7px; padding: 5px 10px; }
+    .win-body { position: relative; padding: 44px 28px 44px 210px; min-height: 300px; }
+    .login { width: 100%; max-width: 230px; }
+    .login h3 { margin: 0 0 16px; font-size: 17px; }
+    .field { height: 36px; border: 1px solid var(--line-strong); border-radius: 8px; margin-bottom: 10px; padding: 0 11px; display: flex; align-items: center;
+             font-size: 13px; color: var(--subtle); background: var(--surface); }
+    .field.on { border-color: var(--brand); box-shadow: 0 0 0 3px rgba(134,4,114,.15); color: var(--ink); }
+    .submit { height: 36px; border-radius: 8px; background: var(--ink); color: var(--bg); font-size: 13px; font-weight: 600; display: grid; place-items: center; }
+    .picker { position: absolute; left: 22px; top: 30px; width: 176px; background: var(--surface); border: 1px solid var(--line); border-radius: 13px;
+              box-shadow: 0 18px 40px -14px rgba(24,24,27,.35); padding: 10px; font-size: 12px; }
+    .picker .t { font-weight: 700; font-size: 12.5px; display: flex; align-items: center; gap: 6px; padding: 2px 4px 8px; }
+    .picker .t span { width: 18px; height: 18px; border-radius: 6px; background: var(--grad); display: inline-block; }
+    .acct { display: flex; align-items: center; gap: 8px; padding: 6px; border-radius: 8px; }
+    .acct.on { background: var(--brand-soft); }
+    .av { width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; color: #fff; font-size: 10px; font-weight: 700; flex: none; }
+    .acct b { display: block; font-size: 12px; line-height: 1.2; }
+    .acct small { color: var(--muted); font-size: 10.5px; }
+    .chip-float { position: absolute; right: -14px; bottom: 26px; background: rgba(24,24,27,.94); color: #fff; font-size: 12.5px; font-weight: 600;
+                  padding: 9px 13px; border-radius: 999px; box-shadow: 0 12px 30px -8px rgba(0,0,0,.4); display: flex; align-items: center; gap: 7px; }
+
+    /* Sections */
+    section { padding: 64px 0; }
+    .sec-head { max-width: 620px; margin-bottom: 36px; }
+    .sec-head h2 { font-size: clamp(26px, 3.4vw, 36px); letter-spacing: -.8px; line-height: 1.15; margin: 0 0 10px; }
+    .sec-head p { margin: 0; color: var(--muted); font-size: 17px; }
+
+    .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
+    .card { background: var(--surface); border: 1px solid var(--line); border-radius: 16px; padding: 22px; box-shadow: var(--shadow); }
+    .card .ic { width: 38px; height: 38px; border-radius: 11px; display: grid; place-items: center; background: var(--brand-soft); color: var(--brand); margin-bottom: 14px; }
+    .card h3 { margin: 0 0 6px; font-size: 16px; letter-spacing: -.2px; }
+    .card p { margin: 0; color: var(--muted); font-size: 14.5px; }
+    .card.new { position: relative; }
+    .card.new::after { content: 'New'; position: absolute; top: 18px; right: 18px; font-size: 11px; font-weight: 700; color: var(--brand); background: var(--brand-soft); padding: 2px 8px; border-radius: 999px; }
+
+    .steps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; counter-reset: s; }
+    .step { counter-increment: s; padding: 22px; border-radius: 16px; border: 1px dashed var(--line-strong); }
+    .step::before { content: counter(s); display: grid; place-items: center; width: 30px; height: 30px; border-radius: 50%; background: var(--grad); color: #fff;
+                    font-weight: 700; font-size: 14px; margin-bottom: 12px; }
+    .step h3 { margin: 0 0 6px; font-size: 16px; }
+    .step p { margin: 0; color: var(--muted); font-size: 14.5px; }
+
+    .privacy { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+    .privacy ul { margin: 0; padding-left: 20px; color: var(--ink-2); font-size: 15px; }
+    .privacy li + li { margin-top: 8px; }
+    .privacy .card h3 { margin-bottom: 12px; }
+
+    .review-cta { text-align: center; padding: 56px 24px; border-radius: 22px; background: var(--surface); border: 1px solid var(--line); box-shadow: var(--shadow); position: relative; overflow: hidden; }
+    .review-cta::before { content: ''; position: absolute; inset: 0 0 auto; height: 3px; background: var(--grad); }
+    .review-cta h2 { font-size: clamp(24px, 3vw, 32px); letter-spacing: -.6px; margin: 0 0 10px; }
+    .review-cta p { color: var(--muted); margin: 0 auto 24px; max-width: 480px; }
+    .review-cta .cta { justify-content: center; }
+
+    footer { padding: 36px 0 48px; color: var(--muted); font-size: 14px; }
+    footer .wrap { display: flex; flex-wrap: wrap; gap: 12px 24px; align-items: center; }
+    footer .sp { flex: 1; }
+    footer a { text-decoration: none; } footer a:hover { color: var(--ink); }
+
+    @media (max-width: 900px) {
+      .hero { grid-template-columns: 1fr; padding-top: 48px; }
+      .chip-float { bottom: -18px; }
+      .grid, .steps { grid-template-columns: 1fr 1fr; }
+      .privacy { grid-template-columns: 1fr; }
+      nav .links { display: none; }
+      nav .gh { margin-left: auto; }
+    }
+    @media (max-width: 560px) {
+      .grid, .steps { grid-template-columns: 1fr; }
+      .win-body { padding: 230px 20px 28px; }
+      .picker { left: 20px; top: 20px; width: calc(100% - 40px); }
+      .chip-float { right: 12px; bottom: -18px; }
+    }
+    @media (prefers-reduced-motion: reduce) { * { transition: none !important; scroll-behavior: auto !important; } }
+  </style>
+</head>
+<body>
+  <div class="bar"></div>
+  <nav>
+    <div class="wrap">
+      <a class="logo" href="#"><img src="assets/logo.png" alt="">Sign-In Helper</a>
+      <div class="links">
+        <a href="#features">Features</a>
+        <a href="#how">How it works</a>
+        <a href="#privacy">Privacy</a>
+      </div>
+      <a class="btn sm gh" href="https://chromewebstore.google.com/detail/sign-in-helper/pifceonlaibnohahjohldlkemhliphnm/reviews" target="_blank" rel="noopener">
+        <span class="star">★</span> Leave a review
+      </a>
+    </div>
+  </nav>
+
+  <main>
+    <div class="wrap hero">
+      <div>
+        <span class="eyebrow">Free Chrome extension · <span data-version>v1.3.0</span></span>
+        <h1>Sign in to your portals <span class="g">in one click.</span></h1>
+        <p class="lead">For people who sign in to the same web apps all day, with test users, makers, checkers and admins across UAT and live. Pick an account and you’re in. Switch users without typing a thing.</p>
+        <div class="cta">
+          <a class="btn brand" href="https://chromewebstore.google.com/detail/sign-in-helper/pifceonlaibnohahjohldlkemhliphnm" target="_blank" rel="noopener">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="4"/><path d="M21.17 8H12M3.95 6.06 8.54 14M10.88 21.94 15.46 14"/></svg>
+            Add to Chrome — it’s free
+          </a>
+          <a class="btn" href="https://chromewebstore.google.com/detail/sign-in-helper/pifceonlaibnohahjohldlkemhliphnm/reviews" target="_blank" rel="noopener">
+            <span class="star">★★★★★</span> Leave a review
+          </a>
+        </div>
+        <p class="note">Works with any site you add. Nothing runs anywhere else.</p>
+      </div>
+
+      <div class="demo" aria-hidden="true">
+        <div class="win">
+          <div class="win-top"><i></i><i></i><i></i><span class="url">portal.example.com/auth/login</span></div>
+          <div class="win-body">
+            <div class="picker">
+              <div class="t"><span></span>Quick sign-in</div>
+              <div class="acct on"><span class="av" style="background:#7c3aed">MK</span><div><b>Maker</b><small>maker01@example.com</small></div></div>
+              <div class="acct"><span class="av" style="background:#0891b2">CH</span><div><b>Checker</b><small>checker@example.com</small></div></div>
+              <div class="acct"><span class="av" style="background:#ea580c">AD</span><div><b>Admin</b><small>admin@example.com</small></div></div>
+            </div>
+            <div class="login">
+              <h3>Sign in</h3>
+              <div class="field on">maker01@example.com</div>
+              <div class="field">••••••••••</div>
+              <div class="submit">Sign in</div>
+            </div>
+          </div>
+        </div>
+        <div class="chip-float">✓ Signing in as Maker</div>
+      </div>
+    </div>
+
+    <section id="features">
+      <div class="wrap">
+        <div class="sec-head">
+          <h2>Everything you do fifty times a day, done for you.</h2>
+          <p>Add the sites you use, save the accounts you sign in with, and the helper takes care of the rest.</p>
+        </div>
+        <div class="grid">
+          <div class="card">
+            <div class="ic"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="7.5" cy="15.5" r="4.5"/><path d="M10.7 12.3 21 2M16 7l3 3M18.5 4.5l2 2"/></svg></div>
+            <h3>Quick sign-in picker</h3>
+            <p>Your saved accounts appear right next to the login form, including pop-up sign-in dialogs. Pick one and it fills and submits for you.</p>
+          </div>
+          <div class="card">
+            <div class="ic"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 3l4 4-4 4M20 7H4M8 21l-4-4 4-4M4 17h16"/></svg></div>
+            <h3>Account switcher</h3>
+            <p>A Switch account button in the app header signs you out and straight back in as another saved user.</p>
+          </div>
+          <div class="card">
+            <div class="ic"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg></div>
+            <h3>Environments and folders</h3>
+            <p>Add any site, set its login page, group UAT and live into folders, and jump between paired environments in one click.</p>
+          </div>
+          <div class="card new">
+            <div class="ic"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><path d="M17 21v-8H7v8M7 3v5h8"/></svg></div>
+            <h3>Save what you type</h3>
+            <p>Sign in by hand and the helper offers to save the account, or to update a password that changed.</p>
+          </div>
+          <div class="card new">
+            <div class="ic"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg></div>
+            <h3>Locked passwords</h3>
+            <p>Showing or copying a saved password asks for your system unlock (Windows Hello, Touch ID or a security key), with a password as the fallback.</p>
+          </div>
+          <div class="card new">
+            <div class="ic"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M18.4 6.6a9 9 0 1 1-12.8 0M12 2v10"/></svg></div>
+            <h3>Per-site controls</h3>
+            <p>Turn each feature on or off per environment, or switch the helper off for a site entirely with one toggle.</p>
+          </div>
+          <div class="card">
+            <div class="ic"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18l6-6-6-6"/><path d="M15 12H3M21 4v16"/></svg></div>
+            <h3>Back to the login page</h3>
+            <p>After you sign out, you land on the login page instead of a dead-end “signed out” screen.</p>
+          </div>
+          <div class="card">
+            <div class="ic"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18M9 10v10"/></svg></div>
+            <h3>Dashboard polish</h3>
+            <p>Optional cleaner tables, click-to-copy columns, and a safe mode that hides delete buttons to prevent accidents.</p>
+          </div>
+          <div class="card">
+            <div class="ic"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12M7 10l5 5 5-5M5 15v4a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-4"/></svg></div>
+            <h3>Sync and backup</h3>
+            <p>Your setup follows your Chrome profile to other computers, and you can export an encrypted backup any time.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="how">
+      <div class="wrap">
+        <div class="sec-head">
+          <h2>Set up in a minute.</h2>
+          <p>No account, no server, no configuration files.</p>
+        </div>
+        <div class="steps">
+          <div class="step"><h3>Install</h3><p>Add Sign-In Helper from the Chrome Web Store and click its icon to open Settings.</p></div>
+          <div class="step"><h3>Add a site</h3><p>Paste the site’s login URL. Chrome asks you to allow the helper on that site only.</p></div>
+          <div class="step"><h3>Save accounts</h3><p>Add accounts in Settings, or just sign in and save them when asked. Next time, it’s one click.</p></div>
+        </div>
+      </div>
+    </section>
+
+    <section id="privacy">
+      <div class="wrap">
+        <div class="sec-head">
+          <h2>Your passwords stay with you.</h2>
+          <p>Sign-In Helper has no servers and sends your data nowhere.</p>
+        </div>
+        <div class="privacy">
+          <div class="card">
+            <h3>What it stores</h3>
+            <ul>
+              <li>Your sites and saved accounts are kept in Chrome’s own extension storage and sync through your Chrome profile.</li>
+              <li>The password lock and other per-computer settings stay on that computer.</li>
+              <li>A sign-in waiting to be saved is held in memory only and is gone when Chrome closes.</li>
+            </ul>
+          </div>
+          <div class="card">
+            <h3>What it doesn’t do</h3>
+            <ul>
+              <li>No analytics, tracking or ads, and no data sent to the developer or anyone else.</li>
+              <li>It only runs on sites you add and allow; everywhere else it does nothing.</li>
+              <li>It never reads or changes the passwords saved in Chrome’s own password manager.</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section>
+      <div class="wrap">
+        <div class="review-cta">
+          <h2>Saves you time? Leave a review.</h2>
+          <p>A quick rating on the Chrome Web Store helps other people find Sign-In Helper and keeps the project going.</p>
+          <div class="cta">
+            <a class="btn brand" href="https://chromewebstore.google.com/detail/sign-in-helper/pifceonlaibnohahjohldlkemhliphnm/reviews" target="_blank" rel="noopener">
+              <span>★</span> Leave a review in the store
+            </a>
+            <a class="btn" href="https://chromewebstore.google.com/detail/sign-in-helper/pifceonlaibnohahjohldlkemhliphnm" target="_blank" rel="noopener">Get the extension</a>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <div class="wrap">
+      <a class="logo" href="#"><img src="assets/logo.png" alt="">Sign-In Helper</a>
+      <span class="sp"></span>
+      <a href="https://chromewebstore.google.com/detail/sign-in-helper/pifceonlaibnohahjohldlkemhliphnm" target="_blank" rel="noopener">Chrome Web Store</a>
+      <a href="https://chromewebstore.google.com/detail/sign-in-helper/pifceonlaibnohahjohldlkemhliphnm/reviews" target="_blank" rel="noopener">Reviews</a>
+      <span>Made by <a href="https://github.com/snyype" target="_blank" rel="noopener">@snype</a></span>
+    </div>
+  </footer>
+
+</body>
+</html>
